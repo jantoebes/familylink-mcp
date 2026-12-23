@@ -40,6 +40,26 @@ def test_downtime_prefers_supervision_mode_and_orders_days():
     assert result["days"]["tuesday"] == {"enabled": False, "start": "20:00", "end": "07:30", "id": "w2"}
 
 
+def test_downtime_and_school_time_are_split_by_mode():
+    time_limit = {
+        "timeWindowLimit": {"entries": [
+            {"id": "bed", "effectiveDay": "monday", "state": "timeLimitOn", "startsAt": {"hour": 20},
+             "endsAt": {"hour": 7, "minute": 30}, "supervisionModeId": "down"},
+            {"id": "school", "effectiveDay": "monday", "state": "timeLimitOn", "startsAt": {"hour": 8},
+             "endsAt": {"hour": 11, "minute": 40}, "supervisionModeId": "sch"},
+        ]},
+        "supervisionModes": [
+            {"id": "down", "type": "downtimeMode", "state": "modeEnabled"},
+            {"id": "sch", "type": "schooltimeMode", "state": "modeDisabled"},
+        ],
+    }
+    down, school = parse.downtime(time_limit), parse.school_time(time_limit)
+    assert school is not None
+    assert (down["enabled"], down["days"]["monday"]["id"], down["days"]["monday"]["start"]) == (True, "bed", "20:00")
+    assert (school["enabled"], school["days"]["monday"]["id"], school["days"]["monday"]["end"]) == (False, "school", "11:40")
+    assert parse.school_time(TIME_LIMIT) is None
+
+
 def test_daily_limit():
     result = parse.daily_limit(TIME_LIMIT)
     assert result["enabled"] is False

@@ -83,6 +83,7 @@ class Family:
             "child": kid,
             "devices": parse.devices(usage),
             "downtime": parse.downtime(time_limit),
+            "school_time": parse.school_time(time_limit),
             "daily_limit": parse.daily_limit(time_limit),
             "apps": parse.apps_summary(parse.apps(usage)),
             "contacts": parse.contacts(self.client.get(self.people(cid, "trustedcontacts"))),
