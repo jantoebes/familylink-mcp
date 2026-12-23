@@ -1,4 +1,5 @@
 import logging
+import sys
 from typing import Annotated, Literal
 
 from mcp.server import MCPServer
@@ -9,7 +10,7 @@ from .family import Family
 mcp = MCPServer(
     "familylink",
     instructions=(
-        "Google Family Link for the signed-in parent (Chrome session). "
+        "Google Family Link for the signed-in parent. "
         "Children are addressed by first name. Days: monday..sunday, comma separated, or all/weekdays/weekend. "
         "Times are HH:MM in the child's local time. Every write returns the state read back from Google."
     ),
@@ -99,6 +100,18 @@ def remove_extra_time(child: Child, device: Device) -> dict:
     return family.remove_extra_time(child, device)
 
 
+Sites = Annotated[
+    list[str], Field(description="Patterns like 'www.example.com', '*.example.com' or '*.example.*'")
+]
+
+
+@mcp.tool()
+def set_websites(child: Child, block: Sites = [], allow: Sites = [], remove: Sites = []) -> dict:
+    """Change the Chrome website lists: always block, always allow, or remove entries.
+    Adding a pattern with the other type replaces it. A block wins over an allow."""
+    return family.set_websites(child, block, allow, remove)
+
+
 @mcp.tool()
 def set_contacts(child: Child, level: Literal["anyone", "added_by_parent", "added_by_parent_and_groups"]) -> str:
     """Who the child can call and text."""
@@ -106,5 +119,9 @@ def set_contacts(child: Child, level: Literal["anyone", "added_by_parent", "adde
 
 
 def main() -> None:
+    if sys.argv[1:] == ["login"]:
+        from .cookies import login
+
+        return login()
     logging.getLogger("httpx").setLevel(logging.WARNING)
     mcp.run()

@@ -36,22 +36,39 @@ def by_day(entries: list[dict], render) -> dict:
     return {e["effectiveDay"]: render(e) for e in ordered}
 
 
-def downtime_mode(time_limit: dict) -> dict:
-    modes = [m for m in time_limit.get("supervisionModes", []) if m.get("type") == "downtimeMode"]
+def supervision_mode(time_limit: dict, mode_type: str) -> dict:
+    modes = [m for m in time_limit.get("supervisionModes", []) if m.get("type") == mode_type]
     return modes[0] if modes else {}
 
 
-def downtime(time_limit: dict) -> dict:
+def downtime_mode(time_limit: dict) -> dict:
+    return supervision_mode(time_limit, "downtimeMode")
+
+
+def window_schedule(time_limit: dict, mode_type: str) -> dict:
+    """timeWindowLimit holds the entries of every mode (downtime and school time) in one list;
+    keep only the ones belonging to the requested mode, otherwise later days overwrite earlier ones."""
     window = time_limit.get("timeWindowLimit", {})
-    mode = downtime_mode(time_limit)
+    mode = supervision_mode(time_limit, mode_type)
+    entries = window.get("entries", [])
+    if mode:
+        entries = [e for e in entries if e.get("supervisionModeId", mode["id"]) == mode["id"]]
     return {
         "enabled": is_on(mode.get("state")) if mode else is_on(window.get("state")),
         "mode_id": mode.get("id"),
         "days": by_day(
-            window.get("entries", []),
+            entries,
             lambda e: {"enabled": is_on(e["state"]), "start": clock(e["startsAt"]), "end": clock(e["endsAt"]), "id": e["id"]},
         ),
     }
+
+
+def downtime(time_limit: dict) -> dict:
+    return window_schedule(time_limit, "downtimeMode")
+
+
+def school_time(time_limit: dict) -> dict | None:
+    return window_schedule(time_limit, "schooltimeMode") if supervision_mode(time_limit, "schooltimeMode") else None
 
 
 def daily_limit(time_limit: dict) -> dict:

@@ -71,3 +71,13 @@ def contacts(child_id: str, level: str) -> str:
 
 def device_restrictions_query(child_id: str) -> str:
     return dump([None, child_id, None, None, None, None, [[2]]])
+
+
+def website_exceptions(block: list[str], allow: list[str], remove: list[tuple[str, str]]) -> str:
+    """Named JSON (not json+protobuf). Types are upper case on write, lower case on read."""
+    def entries(items):
+        return [{"pattern": pattern, "exceptionType": kind.upper()} for pattern, kind in items]
+
+    inserted = entries([(p, "block") for p in block] + [(p, "allow") for p in allow])
+    body = {"insertedWebsiteExceptions": inserted, "removedWebsiteExceptions": entries(remove)}
+    return dump({key: value for key, value in body.items() if value})

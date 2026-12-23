@@ -1,13 +1,14 @@
+import time
 from datetime import date, timedelta
-from functools import cached_property
 
 from . import parse, payloads
-from .client import Client, fail
+from .client import JSON, Client, fail
 
 TIME_LIMIT = {"capabilities": "TIME_LIMIT_CLIENT_CAPABILITY_SCHOOLTIME", "timeLimitKey.type": "SUPERVISED_DEVICES"}
 APPS_AND_USAGE = {"capabilities": ["CAPABILITY_APP_USAGE_SESSION", "CAPABILITY_SUPERVISION_CAPABILITIES"]}
 DAY_GROUPS = {"all": parse.DAYS, "weekdays": parse.DAYS[:5], "weekend": parse.DAYS[5:]}
 CHROMEOS_ID_MIN_LENGTH = 60
+CLIENT_TTL_S = 600  # Google rotates session cookies; re-read them regularly
 
 
 def expand_days(days: str) -> list[str]:
@@ -42,10 +43,15 @@ def pick(items: list[dict], query: str, kind: str, *fields: str) -> dict:
 class Family:
     def __init__(self, client: Client | None = None):
         self._client = client
+        self._fresh: tuple[float, Client] | None = None
 
-    @cached_property
+    @property
     def client(self) -> Client:
-        return self._client or Client()
+        if self._client:
+            return self._client
+        if self._fresh is None or time.monotonic() - self._fresh[0] > CLIENT_TTL_S:
+            self._fresh = (time.monotonic(), Client())
+        return self._fresh[1]
 
     def people(self, child_id: str, path: str) -> str:
         return f"people/{child_id}/{path}"
@@ -83,10 +89,11 @@ class Family:
             "child": kid,
             "devices": parse.devices(usage),
             "downtime": parse.downtime(time_limit),
+            "school_time": parse.school_time(time_limit),
             "daily_limit": parse.daily_limit(time_limit),
             "apps": parse.apps_summary(parse.apps(usage)),
             "contacts": parse.contacts(self.client.get(self.people(cid, "trustedcontacts"))),
-            "websites": parse.websites(self.client.get(self.people(cid, "websites:listRestrictions"))),
+            "websites": self.websites(cid),
             "google_services": services,
             "location_sharing": location.get("locationSharingState"),
             "device_restrictions": self.device_restrictions(cid, names),
@@ -169,6 +176,19 @@ class Family:
         for override_id in bonuses:
             self.client.request("POST", self.people(cid, f"timeLimitOverride/{override_id}"), params={"$httpMethod": "DELETE"})
         return self.device_today(cid, target) | {"removed": len(bonuses)}
+
+    def websites(self, child_id: str) -> dict:
+        return parse.websites(self.client.get(self.people(child_id, "websites:listRestrictions")))
+
+    def set_websites(self, name: str, block: list[str], allow: list[str], remove: list[str]) -> dict:
+        cid = self.child(name)["id"]
+        current = {e["site"]: e["type"] for e in self.websites(cid)["exceptions"]}
+        unknown = [p for p in remove if p not in current]
+        if unknown:
+            fail(f"Not in the website list: {', '.join(unknown)}")
+        body = payloads.website_exceptions(block, allow, [(p, current[p]) for p in remove])
+        self.client.request("POST", self.people(cid, "websites:updateRestrictions"), body=body, content_type=JSON)
+        return self.websites(cid)
 
     def set_contacts(self, name: str, level: str) -> str:
         cid = self.child(name)["id"]

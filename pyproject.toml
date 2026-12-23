@@ -9,6 +9,7 @@ dependencies = [
     "browser-cookie3>=0.20",
     "httpx>=0.27",
     "mcp>=2.3",
+    "websockets>=13",
 ]
 
 [project.scripts]

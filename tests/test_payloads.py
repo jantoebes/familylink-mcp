@@ -52,3 +52,15 @@ def test_time_bonus_shapes():
 
 def test_contacts():
     assert body(payloads.contacts("c1", "added_by_parent")) == [None, "c1", None, None, 3]
+
+
+def test_website_exceptions():
+    assert body(payloads.website_exceptions(["*.tiktok.com"], ["www.example.com"], [])) == {
+        "insertedWebsiteExceptions": [
+            {"pattern": "*.tiktok.com", "exceptionType": "BLOCK"},
+            {"pattern": "www.example.com", "exceptionType": "ALLOW"},
+        ]
+    }
+    assert body(payloads.website_exceptions([], [], [("*.tiktok.com", "block")])) == {
+        "removedWebsiteExceptions": [{"pattern": "*.tiktok.com", "exceptionType": "BLOCK"}]
+    }
